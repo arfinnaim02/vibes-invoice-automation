@@ -90,8 +90,8 @@ def prepare_data(path):
     # with space-separated quantities, e.g. "1.00 1.00".
     # Expand these into one product line per quantity, without changing invoices.
     expanded = []
-    variant_pattern = re.compile(r"[^()]+?\\([^()]*\\)(?:\\s+\\d{6,})?")
-    qty_pattern = re.compile(r"\\d[\\d,]*(?:\\.\\d+)?")
+    variant_pattern = re.compile(r"[^()]+?\([^()]*\)(?:\s+\d{6,})?")
+    qty_pattern = re.compile(r"\d[\d,]*(?:\.\d+)?")
     for idx in selected:
         name = str(product.loc[idx]).strip()
         raw_qty = quantity.loc[idx]
