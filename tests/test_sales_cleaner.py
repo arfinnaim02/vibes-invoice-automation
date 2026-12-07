@@ -56,3 +56,40 @@ def test_no_product_lines_fails(tmp_path):
     )
     with pytest.raises(ValueError, match="No product lines"):
         prepare_data(path)
+
+
+def test_multiple_items_inside_single_excel_cell(tmp_path):
+    path = tmp_path / "new_export.xlsx"
+    source = [
+        ["Vibes Warehouse", None, None, None],
+        ["Detail Sale Report", None, None, None],
+        ["Period", None, None, None],
+        ["Invoice", "Customer", "Product Name", "Selling Qty"],
+        [20264622364, "Ruhsafa Jahin",
+         "Women's High Waisted Jeans (32 - Ash Blue) Women's High Waisted Jeans (32 - Black)",
+         "1.00 1.00"],
+        [20264619183, "Adnan Mahid",
+         "Hoodie 26-27 (L - Jet Black) Hoodie (L - Beige)", "1.00 1.00"],
+        [20264619176, "Tamim", "Hoodie 26-27 (M - Camel Brown)", 1.0],
+        ["Total", None, None, 5],
+    ]
+    pd.DataFrame(source).to_excel(path, index=False, header=False)
+    actual = prepare_data(path)
+    assert len(actual) == 5
+    assert actual["Qty"].sum() == 5
+    assert actual["Invoice"].tolist()[:2] == ["20264622364", "20264622364"]
+    assert actual["Product Name"].tolist()[:2] == [
+        "Women's High Waisted Jeans (32 - Ash Blue)",
+        "Women's High Waisted Jeans (32 - Black)",
+    ]
+
+
+def test_ambiguous_multi_item_cell_fails_safely(tmp_path):
+    path = tmp_path / "ambiguous.csv"
+    path.write_text(
+        "Invoice,Customer,Product Name,Selling Qty\n"
+        'V-1,Customer A,"Shirt, Trouser","1.00 1.00"\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="Cannot match"):
+        prepare_data(path)
