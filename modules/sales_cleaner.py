@@ -4,6 +4,7 @@ The PDF renderers intentionally receive the unchanged five-column contract:
 Serial, Invoice, Customer Name, Product Name, Qty.
 """
 from pathlib import Path
+import re
 import pandas as pd
 
 ALIASES = {
@@ -85,13 +86,42 @@ def prepare_data(path):
 
     invoice_filled = invoice.astype(object).ffill()
     customer_filled = customer.astype(object).ffill()
-    result = pd.DataFrame({
-        "Invoice": invoice_filled.loc[selected].to_numpy(),
-        "Customer Name": customer_filled.loc[selected].to_numpy(),
-        "Product Name": product.loc[selected].to_numpy(),
-        "Qty": pd.to_numeric(quantity.loc[selected], errors="coerce").to_numpy(),
-    })
+    # The newer Amar Solution export can pack several products into one cell,
+    # with space-separated quantities, e.g. "1.00 1.00".
+    # Expand these into one product line per quantity, without changing invoices.
+    expanded = []
+    variant_pattern = re.compile(r"[^()]+?\\([^()]*\\)(?:\\s+\\d{6,})?")
+    qty_pattern = re.compile(r"\\d[\\d,]*(?:\\.\\d+)?")
+    for idx in selected:
+        name = str(product.loc[idx]).strip()
+        raw_qty = quantity.loc[idx]
+        qty_text = str(raw_qty).strip()
+        quantities = qty_pattern.findall(qty_text)
+        leftover = qty_pattern.sub("", qty_text).strip()
+        if not quantities or leftover:
+            raise ValueError(
+                f"Invalid Selling Qty in Excel row {int(idx) + header_row + 2}: {qty_text}"
+            )
+        if len(quantities) == 1:
+            names = [name]
+        else:
+            matches = list(variant_pattern.finditer(name))
+            names = [match.group().strip() for match in matches]
+            remainder = variant_pattern.sub("", name).strip()
+            if len(names) != len(quantities) or remainder:
+                raise ValueError(
+                    f"Cannot match {len(quantities)} quantities to products in "
+                    f"Excel row {int(idx) + header_row + 2}. Please check that row."
+                )
+        for product_name, amount in zip(names, quantities):
+            expanded.append({
+                "Invoice": invoice_filled.loc[idx],
+                "Customer Name": customer_filled.loc[idx],
+                "Product Name": product_name,
+                "Qty": float(amount.replace(",", "")),
+            })
 
+    result = pd.DataFrame(expanded)
     if result["Invoice"].isna().any() or result["Customer Name"].isna().any():
         raise ValueError("A product line is missing its invoice or customer.")
     if result["Qty"].isna().any() or (result["Qty"] < 0).any():
